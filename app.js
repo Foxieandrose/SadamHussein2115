@@ -1243,7 +1243,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn(); 
-  try { D = window.__CONTENT || await (await fetch('content.json?v=20261210')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = window.__CONTENT || await (await fetch('content.json?v=20261210c')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   if (!D.lc) D.lc = [];
   buildCards();
