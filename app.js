@@ -184,12 +184,12 @@ function ask(msg, yes, onYes) {
 function stopRun() { if (RUN && RUN.timer) clearInterval(RUN.timer); RUN = null; runClear(); }
 const RUNKEY = LS + '-run';
 function runSave() { if (!RUN) return; const R = RUN; const left = R.mins ? Math.max(0, R.start + R.mins * 60000 - now()) : 0;
-  const v = { id: R.id, kind: R.kind, title: R.title, mins: R.mins, items: R.items, ans: R.ans, typed: R.typed, tr: R.tr || 0, shown: R.shown || {}, left, t: now() };
+  const v = { id: R.id, kind: R.kind, title: R.title, mins: R.mins, items: R.items, ans: R.ans, typed: R.typed, tr: R.tr || 0, shown: R.shown || {}, marks: R.marks || {}, left, t: now() };
   try { localStorage.setItem(RUNKEY, JSON.stringify(v)); } catch (e) {} }
 function runLoad() { try { const x = JSON.parse(localStorage.getItem(RUNKEY) || 'null'); return x && x.items && x.items.length ? x : null; } catch (e) { return null; } }
 function runClear() { try { localStorage.removeItem(RUNKEY); } catch (e) {} }
 function runResume() { const x = runLoad(); if (!x) return; if (RUN && RUN.timer) clearInterval(RUN.timer);
-  RUN = { id: x.id, kind: x.kind, title: x.title, mins: x.mins, items: x.items, ans: x.ans || {}, typed: x.typed || {}, tr: x.tr || 0, shown: x.shown || {}, start: x.mins ? now() - (x.mins * 60000 - (x.left || 0)) : now() };
+  RUN = { id: x.id, kind: x.kind, title: x.title, mins: x.mins, items: x.items, ans: x.ans || {}, typed: x.typed || {}, tr: x.tr || 0, shown: x.shown || {}, marks: x.marks || {}, start: x.mins ? now() - (x.mins * 60000 - (x.left || 0)) : now() };
   go('#test'); }
 function runBanner() { const x = runLoad(); if (!x || RUN) return ''; const n = Object.keys(x.ans || {}).length + Object.keys(x.typed || {}).length;
   return `<div class="card row between" id="resume" style="border-color:var(--un)"><span><b>${x.tr ? 'Niedokończony trening' : 'Niedokończony test'}:</b> ${esc(x.title || '')} <span class="small muted">· odpowiedzi: ${n}${x.mins ? ` · zostało ${Math.ceil((x.left || 0) / 60000)} min` : ''}</span></span><span class="row"><button class="btn pri sm" id="rs-go">Wznów</button><button class="btn sm" id="rs-no">Porzuć</button></span></div>`; }
@@ -704,7 +704,7 @@ function vTest(app) {
   $$('#qs .opt').forEach(b => b.onclick = () => { const id = b.dataset.id, L = b.dataset.l; if (R.tr && R.shown[id]) return; const s = new Set(R.ans[id] || []); s.has(L) ? s.delete(L) : s.add(L); R.ans[id] = [...s]; b.classList.toggle('sel'); keep(); });
   $$('#qs [data-id]').forEach(i => { if ((i.tagName === 'INPUT' || i.tagName === 'TEXTAREA') && !i.dataset.fl) i.oninput = () => { R.typed[i.dataset.id] = i.value; keep(); }; });
   bindFields($('#qs'), (id, l, v) => { const o = (R.typed[id] && typeof R.typed[id] === 'object') ? R.typed[id] : (R.typed[id] = {}); o[l] = v; keep(); });
-  if (R.tr) { const reveal = id => { const box = $('#tr-' + id); if (box) box.innerHTML = trReveal(CI[id], R); }; $$('#qs [data-chk]').forEach(b => b.onclick = () => { R.shown[b.dataset.chk] = 1; b.remove(); reveal(b.dataset.chk); keep(); }); Object.keys(R.shown).forEach(reveal); }
+  if (R.tr) { const reveal = id => { const box = $('#tr-' + id); if (!box) return; box.innerHTML = trReveal(CI[id], R); const c = CI[id]; box.querySelectorAll('.fst[data-fl]').forEach(b => b.onclick = () => { const u = (R.typed[id] && typeof R.typed[id] === 'object') ? R.typed[id] : {}; R.marks = R.marks || {}; R.marks[id] = cycleMark(c, u, R.marks[id] || {}, b.dataset.fl, evalOpen(c, u, R.marks[id] || {})); reveal(id); keep(); }); }; $$('#qs [data-chk]').forEach(b => b.onclick = () => { R.shown[b.dataset.chk] = 1; b.remove(); reveal(b.dataset.chk); keep(); }); Object.keys(R.shown).forEach(reveal); }
   $('#fin').onclick = $('#fin2').onclick = () => R.tr ? (stopRun(), go('#testy'), toast('Trening zakończony')) : finishTest();
   $('#ab').onclick = () => R.tr ? (runSave(), clearInterval(R.timer), RUN = null, go('#testy')) : ask('Przerwać test? Odpowiedzi zostaną usunięte. (Żeby wrócić później, po prostu przejdź do innej zakładki – test się zapisze.)', 'Przerwij', () => { stopRun(); go('#testy'); });
   if (R.mins) { const tick = () => { const left = R.start + R.mins * 60000 - now(); const el = $('#tm'); if (!el) return; if (left <= 0) { el.textContent = '0:00'; clearInterval(R.timer); toast('Koniec czasu'); finishTest(); return; } const m = Math.floor(left / 60000), s = Math.floor(left % 60000 / 1000); el.textContent = `${m}:${String(s).padStart(2, '0')}`; el.classList.toggle('low', left < 300000); }; clearInterval(R.timer); R.timer = setInterval(tick, 1000); tick(); }
@@ -727,7 +727,7 @@ function trReveal(c, R) {
   if (!c) return '';
   let h = '';
   if (c.k === 'mc') { const ok = c.ans.split(''), u = (R.ans[c.id] || []).slice().sort().join(''); const g = mcOk(c, u); h += `<div class="row between"><span class="ans">Poprawne: ${ok.join(', ')}</span>${u ? `<span class="verdict ${g ? 'ok' : 'bad'}">${g ? 'Dobrze' : 'Źle'}</span>` : ''}</div>${altNote(c)}`; }
-  else if (hasF(c)) { const u = (R.typed[c.id] && typeof R.typed[c.id] === 'object') ? R.typed[c.id] : {}; h += fieldsReview(c, u, evalOpen(c, u, {}), -1) + fullKey(c); }
+  else if (hasF(c)) { const u = (R.typed[c.id] && typeof R.typed[c.id] === 'object') ? R.typed[c.id] : {}; const mk = (R.marks || {})[c.id] || {}; h += fieldsReview(c, u, evalOpen(c, u, mk), -1) + fullKey(c); }
   else h += `<div class="ans">${keyHTML(c)}</div>`;
   if (c.e) h += c.k === 'mc' ? exHTML(c) : `<div class="ex">${esc(c.e)}</div>`;
   if (c.u) h += `<div class="note"><b>Uwaga:</b> ${c.k === 'mc' ? c.u : esc(c.u)}</div>`;
@@ -824,7 +824,8 @@ const hasF = c => !!(c && c.k === 'op' && Array.isArray(c.f) && c.f.length);
 const nF = s => fold(s).replace(/[„”"'’`.,;:!?()[\]–—\-/]/g, ' ').replace(/\s+/g, ' ').trim();
 const accK = (c, l) => c.id + '#' + l;
 function fieldStatus(c, fd, v, lab) {
-  v = String(v || '').trim(); if (!v) return 'empty';
+  if (fd.t === 'k') return 'self';
+  v = String(v || '').trim(); if (fd.t === 'w') return v ? 'txt' : 'empty'; if (!v) return 'empty';
   if (fd.t === 'l') return 'self';
   const u = nF(v);
   if (fd.t === 'c') return fd.k.some(k => nF(k) === u) ? 'ok' : 'bad';
@@ -846,22 +847,39 @@ function evalOpen(c, ans, marks) {
       if (best === 'ok') used.add(bi); st[l] = best; if (bi >= 0) kix[l] = bi;
     }
   }
+  const krow = {};
+  for (const g of c.anyr || []) {
+    const used = new Set(); const rows = g.rows.map(r => r.slice());
+    rows.forEach(r => r.forEach(l => inAny.add(l)));
+    const stat = (row, kr) => row.map((l, j) => fieldStatus(c, { ...byL[l], k: kr[j] }, ans[l], l));
+    const left = [];
+    for (const row of rows) {
+      if (!row.some(l => String(ans[l] || '').trim())) { row.forEach(l => st[l] = 'empty'); continue; }
+      const i = g.keys.findIndex((kr, i) => !used.has(i) && stat(row, kr).every(x => x === 'ok'));
+      if (i >= 0) { used.add(i); row.forEach((l, j) => { st[l] = 'ok'; krow[l] = g.keys[i][j]; }); } else left.push(row);
+    }
+    for (const row of left) {
+      let bi = -1, bs = -1, best = null;
+      g.keys.forEach((kr, i) => { if (used.has(i)) return; const ss = stat(row, kr); const sc = ss.filter(x => x === 'ok').length * 2 + ss.filter(x => x === 'near').length; if (sc > bs) { bs = sc; bi = i; best = ss; } });
+      if (bi >= 0) { used.add(bi); row.forEach((l, j) => { st[l] = best[j]; krow[l] = g.keys[bi][j]; }); } else row.forEach(l => st[l] = String(ans[l] || '').trim() ? 'bad' : 'empty');
+    }
+  }
   for (const fd of c.f) if (!inAny.has(fd.l)) st[fd.l] = fieldStatus(c, fd, ans[fd.l]);
   for (const l in marks || {}) if (marks[l] === 1 || marks[l] === 0) st[l] = marks[l] ? 'ok' : 'bad';
   const units = (c.un || []).map(u => ({ f: u.f, p: u.p, m: u.m }));
   const inU = new Set(units.flatMap(u => u.f));
-  for (const fd of c.f) if (!inU.has(fd.l)) units.push({ f: [fd.l], p: fd.pts == null ? 1 : fd.pts });
+  for (const fd of c.f) if (!inU.has(fd.l) && fd.t !== 'w') units.push({ f: [fd.l], p: fd.pts == null ? 1 : fd.pts });
   let n = 0, sum = 0;
   for (const u of units) { const k = u.f.filter(l => st[l] === 'ok').length; if (u.m) { let up = 0; for (const [cnt, p] of u.m) if (k >= cnt && p > up) up = p; sum += up; if (k === u.f.length) n++; } else if (k === u.f.length) { n++; sum += u.p; } }
   let pts = sum;
   if (c.sc && c.sc.length) { pts = 0; for (const [cnt, p] of c.sc) if (n >= cnt && p > pts) pts = p; }
   const filled = c.f.some(fd => String(ans[fd.l] || '').trim());
-  return { st, kix, n, nu: units.length, pts: Math.min(pts, c.pts || pts), filled, self: c.f.some(fd => st[fd.l] === 'self') };
+  return { st, kix, krow, n, nu: units.length, pts: Math.min(pts, c.pts || pts), filled, self: c.f.some(fd => st[fd.l] === 'self'), chk: c.f.some(fd => fd.t === 'k') };
 }
 function fInput(c, fd, val, ro) {
   const a = `data-id="${c.id}" data-fl="${esc(fd.l)}"`;
   if (fd.t === 'c') return fd.o.length <= 6 ? `<span class="chs" ${a}>${fd.o.map(x => `<button type="button" data-v="${esc(x)}" class="${val === x ? 'on' : ''}" ${ro ? 'disabled' : ''}>${esc(x)}</button>`).join('')}</span>` : `<select ${a} ${ro ? 'disabled' : ''}><option value=""></option>${fd.o.map(x => `<option ${val === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
-  if (fd.t === 'l') return `<textarea ${a} rows="2" ${ro ? 'readonly' : ''}>${esc(val || '')}</textarea>`;
+  if (fd.t === 'l' || fd.t === 'w') return `<textarea ${a} rows="${fd.t === 'w' ? 10 : 2}" ${ro ? 'readonly' : ''}>${esc(val || '')}</textarea>`;
   return `<input type="text" ${a} value="${esc(val || '')}" autocomplete="off" autocapitalize="off" spellcheck="false" ${ro ? 'readonly' : ''}>`;
 }
 function fieldsHTML(c, vals) {
@@ -873,13 +891,16 @@ function fieldsHTML(c, vals) {
     const rest = c.f.filter(fd => !used.has(fd.l)); if (rest.length) h += fieldsList(c, rest, vals);
   } else h += fieldsList(c, c.f, vals);
   const anyNote = (c.any || []).length ? `<div class="small muted ofn">Pola ${c.any.map(g => g.join(', ')).join(' oraz ')} – w dowolnej kolejności.</div>` : '';
-  return `<div class="ofs">${h}${anyNote}</div>`;
+  const anyrNote = (c.anyr || []).length ? `<div class="small muted ofn">Wiersze możesz wypełnić w dowolnej kolejności.</div>` : '';
+  return `<div class="ofs">${h}${anyNote}${anyrNote}</div>`;
 }
 function fieldsList(c, list, vals) {
-  return list.map(fd => `<label class="of ${fd.t === 'l' ? 'long' : ''}"><span class="lb">${esc(fd.l)}</span><span class="pp">${fd.p ? esc(fd.p) : ''}</span>${fInput(c, fd, vals[fd.l])}</label>`).join('');
+  return list.filter(fd => fd.t !== 'k').map(fd => `<label class="of ${fd.t === 'l' || fd.t === 'w' ? 'long' : ''}"><span class="lb">${esc(fd.l)}</span><span class="pp">${fd.p ? esc(fd.p) : ''}</span>${fInput(c, fd, vals[fd.l])}</label>`).join('');
 }
 const ST_TXT = { ok: '✓', bad: '✗', near: '≈', empty: '–', self: '?' };
 function keyOf(c, fd, ev) {
+  if (ev && ev.krow && ev.krow[fd.l]) return ev.krow[fd.l];
+  for (const g of c.anyr || []) for (const r of g.rows) { const j = r.indexOf(fd.l); if (j >= 0) return g.keys.map(kr => (kr[j] || [])[0]).filter(Boolean); }
   // klucz dla pola (w grupie „dowolna kolejność” – klucz dopasowanego elementu)
   for (const g of c.any || []) if (g.includes(fd.l)) { const i = ev && ev.kix[fd.l]; if (i != null) { const kf = c.f.find(x => x.l === g[i]); return kf ? kf.k : fd.k; } return g.map(l => (c.f.find(x => x.l === l) || {}).k || []).map(k => k[0]).filter(Boolean); }
   return fd.k;
@@ -888,18 +909,18 @@ function fieldsReview(c, ans, ev, ri) {
   ans = ans || {};
   const rows = c.f.map(fd => {
     const s = ev.st[fd.l] || 'empty'; const k = keyOf(c, fd, ev);
-    const kk = fd.t === 'l' ? esc(k[0] || '') : `<b>${esc(k[0] || '')}</b>${k.length > 1 ? `<span class="muted"> (też: ${k.slice(1).map(esc).join('; ')})</span>` : ''}`;
-    const tg = s === 'ok' || s === 'bad' || s === 'near' || s === 'self' ? `<button class="fst ${s}" data-ri="${ri}" data-fl="${esc(fd.l)}" title="Kliknij, żeby zmienić ocenę pola">${ST_TXT[s]}</button>` : `<span class="fst empty">–</span>`;
-    return `<tr class="${s}"><td class="lb">${esc(fd.l)}</td><td>${fd.p ? `<span class="pp">${esc(fd.p)}</span><br>` : ''}<span class="you">${ans[fd.l] ? esc(ans[fd.l]) : '<span class="muted">brak</span>'}</span></td><td class="kk">${kk}</td><td class="st">${tg}</td></tr>`;
+    const kk = fd.t === 'w' ? '<span class="muted">oceń poniżej, zaznaczając elementy</span>' : fd.t === 'l' || fd.t === 'k' ? esc(k[0] || '') : `<b>${esc(k[0] || '')}</b>${k.length > 1 ? `<span class="muted"> (też: ${k.slice(1).map(esc).join('; ')})</span>` : ''}`;
+    const tg = fd.t === 'w' ? '' : s === 'ok' || s === 'bad' || s === 'near' || s === 'self' ? `<button class="fst ${s}" data-ri="${ri}" data-fl="${esc(fd.l)}" title="Kliknij, żeby zmienić ocenę pola">${ST_TXT[s]}</button>` : `<span class="fst empty">–</span>`;
+    return `<tr class="${s}"><td class="lb">${esc(fd.l)}</td><td>${fd.p ? `<span class="pp">${esc(fd.p)}</span><br>` : ''}<span class="you">${fd.t === 'k' ? '<span class="muted">element wypowiedzi</span>' : ans[fd.l] ? esc(ans[fd.l]).replace(/\n/g, '<br>') : '<span class="muted">brak</span>'}</span></td><td class="kk">${kk}</td><td class="st">${tg}</td></tr>`;
   }).join('');
-  const why = ev.self ? '<div class="small muted">„?” – pole opisowe: porównaj z kluczem i kliknij, żeby zaliczyć (✓) albo nie (✗).</div>' : '';
+  const why = ev.chk ? '<div class="small muted">„?” – element klucza: kliknij ✓, jeśli był w Twojej wypowiedzi; punkty liczą się według skali organizatora.</div>' : ev.self ? '<div class="small muted">„?” – pole opisowe: porównaj z kluczem i kliknij, żeby zaliczyć (✓) albo nie (✗).</div>' : '';
   const near = Object.values(ev.st).includes('near') ? '<div class="small muted">„≈” – prawie zgodne z kluczem (literówka?). Komisja liczy literówkę w nazwisku jako błąd; kliknij ✓, jeśli to tylko inny dopuszczalny zapis.</div>' : '';
   return `<div class="ogw"><table class="orev"><thead><tr><th></th><th>Twoja odpowiedź</th><th>Klucz</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>${why}${near}<div class="small" style="margin-top:6px"><b>${fmtPts(ev.pts)} / ${fmtPts(c.pts)} pkt</b> · ${ev.n} z ${ev.nu} ${plural(ev.nu, 'element', 'elementy', 'elementów')} zgodnych${c.r ? ` · <span class="muted">${esc(c.r)}</span>` : ''}</div>`;
 }
 function cycleMark(c, ans, marks, l, ev) {
   const cur = ev.st[l]; const v = String((ans || {})[l] || '').trim();
   const next = cur === 'ok' ? 0 : 1; marks[l] = next;
-  const fd = c.f.find(x => x.l === l); if (fd && fd.t !== 'l' && fd.t !== 'c' && v) setAcc(accK(c, l), v, !!next);
+  const fd = c.f.find(x => x.l === l); if (fd && fd.t !== 'l' && fd.t !== 'c' && fd.t !== 'k' && fd.t !== 'w' && v) setAcc(accK(c, l), v, !!next);
   return marks;
 }
 function bindFields(root, store) {
@@ -1243,7 +1264,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn(); 
-  try { D = window.__CONTENT || await (await fetch('content.json?v=20261210e')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = window.__CONTENT || await (await fetch('content.json?v=20261210f')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   if (!D.lc) D.lc = [];
   buildCards();
